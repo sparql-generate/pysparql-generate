@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4 (2026-11-28)
 
 - A triple block with an arbitrary-length path (`?g ex:in* ?t . ?t ex:g ?c`) is joined in
   an order where each piece shares a variable with the pieces before it: its plain triples
