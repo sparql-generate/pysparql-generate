@@ -746,7 +746,7 @@ class Compiler:
             calls = self.engine.fresh("calls")
             scope: Dict[str, CExpr] = {}
             csel = [f"{p}key AS __key", f"{p}pend AS __pend"]
-            for i, (v, e) in enumerate(zip(called.signature, params)):
+            for i, (v, e) in enumerate(zip(called.signature or [], params)):
                 col = self.new_column(v.name)
                 if e.is_null:
                     scope[v.name] = NULL

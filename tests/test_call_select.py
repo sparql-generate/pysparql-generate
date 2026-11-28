@@ -29,6 +29,10 @@ def test_call_with_arguments_per_row():
     named = {"c.rqg": "SELECT <http://ex.org/c.rqg>() ?v WHERE { VALUES ?v { 1 2 } }"}
     got = rows("SELECT ?v ?w ITERATOR iter:call-select(<c.rqg>) AS ?v ?w WHERE {} ORDER BY ?v", named)
     assert got == [{"v": i(1), "w": None}, {"v": i(2), "w": None}]
+    # a named SELECT query without signature is called without argument
+    named = {"n.rqg": "SELECT ?v WHERE { VALUES ?v { 1 2 } }"}
+    got = rows("SELECT ?v ITERATOR iter:call-select(<n.rqg>) AS ?v WHERE {} ORDER BY ?v", named)
+    assert got == [{"v": i(1)}, {"v": i(2)}]
 
 
 def test_modifiers_and_aggregates_apply_per_call():

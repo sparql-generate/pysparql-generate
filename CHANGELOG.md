@@ -22,6 +22,9 @@ of feeds).
   `||` and `&&`: the column checks of a translated RML mapping are eight times smaller and
   plan four times faster.
 
+- `iter:call-select` of a named SELECT query written without a signature (`SELECT ?v WHERE {…}`)
+  stopped with a `TypeError` instead of calling it without argument.
+
 ## 0.4.2 (2026-11-28)
 
 Memory and time on queries over many documents: sequential batches, and a faster reader of
