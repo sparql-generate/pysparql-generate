@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- A triple block with an arbitrary-length path (`?g ex:in* ?t . ?t ex:g ?c`) is joined in
+  an order where each piece shares a variable with the pieces before it: its plain triples
+  are split into connected components (a blank node keeps its triples together), and a
+  component is joined after the closure that binds its variables, not to the relation with
+  no common variable. The translation of an RML gather map (`rml:gatherAs rdf:List`, the
+  challenge C7 of GTFS France) joined `?top <urn:x-rml2sg:g> ?cg` to the 20,507 rows of the
+  list members first: a cross product that filled 18 GB of DuckDB temporary files at Bastia;
+  now 0.9 s and the 42,008 expected triples, 6.5 s at Saint-Étienne.
+- Where DuckDB writes what does not fit in memory, and at most how much:
+  `Execution(temp_directory=..., max_temp_size="20GB")`, `--temp-dir` and `--max-temp-size`
+  at the command line (defaults: the variables `SPARQL_GENERATE_TEMP_DIR` and
+  `SPARQL_GENERATE_MAX_TEMP_SIZE`, else DuckDB's `.tmp` in the working directory and 90 % of
+  the free space of its disk). Over the limit, an error instead of a full disk.
+- `GROUP_CONCAT` over the solutions of `iter:call-select` follows their order (that of the
+  rows, then of the solutions of each call, the called query's `ORDER BY` included), as Jena
+  does; SPARQL 1.1 leaves it undefined. The geometries of GTFS France at Niort (challenge C2)
+  are now those of the Java engine for the 201 shapes (8 had their points in another order).
+
 ## 0.4.3 (2026-11-28)
 
 Time on queries with many sub-queries, such as those that rml2sparql-generate writes for large

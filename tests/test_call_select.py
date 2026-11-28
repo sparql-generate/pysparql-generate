@@ -122,3 +122,27 @@ def test_turing_machines_select_variant(machine, tmp_path):
     r = got[0]
     assert r["state"] == f"<http://example.org/tm#{state}>"
     assert (r["left"], r["head"], r["right"]) == (f'"{left}"', f'"{head}"', f'"{right}"')
+
+
+def test_group_concat_follows_the_order_of_the_solutions():
+    """GROUP_CONCAT over the solutions of an ordered named SELECT (challenge C2 of GTFS France:
+    the LINESTRING of a shape, its points in the order of shape_pt_sequence): SPARQL 1.1 leaves
+    the order of the concatenation undefined, Jena keeps that of the solution sequence, and so
+    does pysparql-generate (string_agg ordered by the position of the solution)."""
+    import random
+
+    rnd = random.Random(7)
+    lines = [(s, q) for s in range(1000) for q in range(100)]
+    rnd.shuffle(lines)
+    csv = "shape,seq\n" + "".join(f"s{s},{q}\n" for s, q in lines)
+    named = {"http://ex.org/pts.rqg": PFX + 'PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> '
+             'SELECT ?shape ?seq ITERATOR iter:CSV(<http://ex.org/p.csv>, "shape", "seq") AS ?shape ?seq '
+             'WHERE { } ORDER BY ?shape xsd:integer(?seq)'}
+    q = PFX + ('GENERATE { <http://ex.org/{?shape}> ex:line ?{ GROUP_CONCAT(?seq; separator=",") } } '
+               'ITERATOR iter:call-select(<pts.rqg>) AS ?shape ?seq GROUP BY ?shape')
+    with sg.Execution(q, named_queries=named, documents={"http://ex.org/p.csv": csv}, allow_network=False,
+                      threads=8) as ex:
+        got = {s: o for s, _, o in ex.triples()}
+    expected = '"' + ",".join(str(k) for k in range(100)) + '"'
+    assert len(got) == 1000
+    assert all(o == expected for o in got.values()), [o for o in got.values() if o != expected][:2]

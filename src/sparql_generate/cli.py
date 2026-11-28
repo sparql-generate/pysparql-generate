@@ -40,6 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--distinct", action="store_true", help="remove duplicate triples")
     p.add_argument("--threads", type=int, default=None, help="DuckDB threads")
     p.add_argument("--memory-limit", default=None, help="DuckDB memory limit, e.g. 4GB")
+    p.add_argument("--temp-dir", default=os.environ.get("SPARQL_GENERATE_TEMP_DIR"),
+                   help="directory of DuckDB's temporary files, what does not fit in memory (default: "
+                        "$SPARQL_GENERATE_TEMP_DIR, else .tmp)")
+    p.add_argument("--max-temp-size", default=os.environ.get("SPARQL_GENERATE_MAX_TEMP_SIZE"),
+                   help="at most so much in DuckDB's temporary files, e.g. 20GB (default: "
+                        "$SPARQL_GENERATE_MAX_TEMP_SIZE, else 90%% of the free space of their disk)")
     p.add_argument("--no-network", action="store_true", help="never fetch documents from the Web")
     p.add_argument("--stream-messages", type=int, default=None,
                    help="read at most so many messages of iter:WebSocket and iter:MQTTSubscribe streams")
@@ -155,6 +161,7 @@ def main(argv=None) -> int:
         ex = Execution(query_text, base=base, documents=documents, base_dir=dir_, named_queries=named or None,
                        dataset=dataset, bindings=bindings, conf=conf, allow_network=not args.no_network,
                        threads=args.threads, memory_limit=args.memory_limit, debug=args.explain,
+                       temp_directory=args.temp_dir, max_temp_size=args.max_temp_size,
                        fail_on_missing=args.fail_on_missing, stream_messages=args.stream_messages,
                        stream_seconds=args.stream_seconds,
                        # N-Triples: the batches of the first iterator one step after another

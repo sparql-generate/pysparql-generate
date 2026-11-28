@@ -38,6 +38,7 @@ def _safe(name: str) -> str:
 
 
 CALL_SELECT = A.SG_ITER + "call-select"
+ORDER = "\x00ord"  # reserved scope key: the position of a solution in the solution sequence, when known
 BATCH = "\x00batch"  # reserved scope key of the batch key (rule BATCH)
 BATCH_T = TType("typed", dt="urn:sg:batch")  # a BIGINT[] column, never an RDF term
 # rule (QUAD): the graph in which a level generates its default graph (the N-Triples term of
@@ -720,8 +721,10 @@ class Compiler:
         key = f"concat_ws(chr(31), {p}u{''.join(f', COALESCE({p}k{i}, chr(0))' for i in range(k))})"
         src = rel.sql if not rel.trivial else "(SELECT 1 AS __one)"
         rows = self.engine.fresh("csrows")
+        prev = ctx.scope.get(ORDER)
+        over = f"ORDER BY {prev.sql}" if prev is not None and not prev.is_const else ""
         self.engine.execute(
-            f"CREATE TEMP TABLE {rows} AS SELECT *, {key} AS {p}key, row_number() OVER () AS {p}cr "
+            f"CREATE TEMP TABLE {rows} AS SELECT *, {key} AS {p}key, row_number() OVER ({over}) AS {p}cr "
             f"FROM (SELECT *, {', '.join(sel)} FROM {src})")
         live = f"{p}u IS NOT NULL AND NOT contains({p}pend, chr(30) || {p}key || chr(30))"
         names = [r[0] for r in self.engine.execute(
@@ -771,7 +774,8 @@ class Compiler:
                 exprs = [cctx.scope[n] for n in cctx.scope if not n.startswith("\x00")]
             else:
                 exprs = [compile_expr(e, cctx) if e is not None else cctx.lookup(v) for v, e in called.select_vars]
-            osel = [f"{cctx.prid.sql} AS {p}ck", f"row_number() OVER () AS {p}os"]
+            # the solutions of a call in their order (rule ORDER: the row id of the level)
+            osel = [f"{cctx.prid.sql} AS {p}ck", f"row_number() OVER (ORDER BY {cctx.rid_sql}) AS {p}os"]
             osel += [f"{'NULL' if e.is_null else e.sql} AS {p}o{j}" for j, e in enumerate(exprs)]
             out = self.engine.fresh("csout")
             self.engine.execute(f"CREATE TEMP TABLE {out} AS SELECT {', '.join(osel)} FROM {table}")
@@ -803,9 +807,13 @@ class Compiler:
         if not parts:
             return Rel(f"(SELECT * EXCLUDE ({', '.join(own)}) FROM {rows} WHERE FALSE)")
         # the rows in their order, each followed by the solutions of its call in their order (the
-        # order of the Java engine's iterator, which a TEMPLATE shows)
+        # order of the Java engine's iterator, which a TEMPLATE shows); the order is also a
+        # column (reserved key ORDER), which GROUP_CONCAT follows, as Jena's does
         union = " UNION ALL ".join(f"({x})" for x in parts)
-        return Rel(f"(SELECT * EXCLUDE ({p}ocr, {p}oos) FROM ({union}) ORDER BY {p}ocr, {p}oos)")
+        ordcol = self.new_column("ord")
+        ctx.scope[ORDER] = CExpr(ordcol, INT_T)
+        return Rel(f"(SELECT * EXCLUDE ({p}ocr, {p}oos), row_number() OVER (ORDER BY {p}ocr, {p}oos) AS {ordcol} "
+                   f"FROM ({union}) ORDER BY {p}ocr, {p}oos)")
 
     # -- WHERE ----------------------------------------------------------------------------
     def compile_group(self, ctx: LevelContext, rel: Rel, group: A.Group) -> Rel:
@@ -1169,7 +1177,11 @@ class Compiler:
             return CExpr(f"any_value({e.sql})", e.type)
         if agg.name == "GROUP_CONCAT":
             sep = sql_string(agg.separator if agg.separator is not None else " ")
-            return CExpr(f"COALESCE(string_agg({d}{lex(e)}, {sep}), '')", STR_T)
+            # in the order of the solution sequence when it is known (the solutions of
+            # iter:call-select): SPARQL leaves the order undefined, Jena keeps that one
+            order = ctx.scope.get(ORDER)
+            by = f" ORDER BY {order.sql}" if order is not None and not order.is_const and not agg.distinct else ""
+            return CExpr(f"COALESCE(string_agg({d}{lex(e)}, {sep}{by}), '')", STR_T)
         raise CompileError(f"unsupported aggregate {agg.name}")
 
     # -- materialisation ----------------------------------------------------------------------

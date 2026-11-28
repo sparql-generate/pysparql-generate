@@ -182,6 +182,56 @@ def expand_paths(block: A.TriplesBlock, fresh) -> List[object]:
     return ([A.TriplesBlock(plain)] if plain else []) + unions
 
 
+def _element_vars(el) -> Set[str]:
+    from .compiler import _var_names
+
+    names: Set[str] = set()
+    _var_names(el, names)
+    return names
+
+
+def _join_order(elements: List[object], bound: Set[str]) -> List[object]:
+    """The elements of an expanded triple block (all inner-joined, so in any order), the
+    plain triples split into connected components, ordered so that each one shares a
+    variable with those before it (and with ``bound``, the variables of the relation they
+    are joined to) when one can: ``?g in* ?t . ?t ex:g ?c`` after a pattern that binds ``?g``
+    is the closure first, then the triple, not the triple joined to the relation with no
+    common variable (a cross product: 20,507 rows x 21,501 triples in the translation of an
+    RML gather map)."""
+    parts: List[object] = []
+    for el in elements:
+        if isinstance(el, A.TriplesBlock) and len(el.triples) > 1:
+            comps: List[Tuple[Set[str], List[A.Triple]]] = []
+            for t in el.triples:
+                # a blank node is a variable of its block: the triples that share one stay
+                # together
+                vs = _element_vars(t) | {"_:" + n.label for n in (t.subject, t.object) if isinstance(n, A.BNode)}
+                joined = [c for c in comps if c[0] & vs]
+                merged = (set(vs), [])
+                for c in joined:
+                    merged[0].update(c[0])
+                    merged[1].extend(c[1])
+                    comps.remove(c)
+                merged[1].append(t)
+                comps.append(merged)
+            # each component keeps the order of its triples in the block
+            order = {id(t): i for i, t in enumerate(el.triples)}
+            parts += [A.TriplesBlock(sorted(c[1], key=lambda t: order[id(t)])) for c in comps]
+        else:
+            parts.append(el)
+    if len(parts) <= 1:
+        return parts
+    seen = set(bound)
+    rest = [(p, _element_vars(p)) for p in parts]
+    out: List[object] = []
+    while rest:
+        i = next((k for k, (_, vs) in enumerate(rest) if vs & seen), 0)
+        p, vs = rest.pop(i)
+        out.append(p)
+        seen |= vs
+    return out
+
+
 # -- the dataset table ---------------------------------------------------------------
 
 
@@ -412,7 +462,7 @@ class PatternCompiler:
         filters = []
         for el in group.elements:
             if isinstance(el, A.TriplesBlock) and any(isinstance(t.predicate, A.Path) for t in el.triples):
-                for sub in expand_paths(el, self.path_var):
+                for sub in _join_order(expand_paths(el, self.path_var), set(g.scope)):
                     if isinstance(sub, A.TriplesBlock):
                         g = self.join(g, self.bgp(sub.triples, graph))
                     elif isinstance(sub, A.Triple):

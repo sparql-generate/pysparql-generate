@@ -107,6 +107,12 @@ QUERIES = {
     "path-negated-closure": "GENERATE { ex:a ex:q ?o } WHERE { ex:a (!ex:p)+ ?o }",
     "path-closure-graph-var": "GENERATE { ?s ex:q ?g } WHERE { GRAPH ?g { ?s ex:in* ?o } }",
     "path-closure-graph-var-constant": "GENERATE { ex:a ex:q ?g . ex:a ex:r ?o } WHERE { GRAPH ?g { ex:a ex:in* ?o } }",
+    # the triples of a block with a closure joined after the closure that connects them
+    # to the rest (rml2sparql-generate's gather maps: ?grp in* ?top . ?top g ?cg)
+    "path-closure-then-triple": "GENERATE { ?s ex:q ?n } WHERE { ?s a ex:Person . ?s ex:knows* ?t . ?t ex:p ?n }",
+    "path-components": ("GENERATE { ?s ex:q ?n . ?s ex:r ?l } "
+                        "WHERE { ?s a ex:Person . ?t ex:p ?n . ?s ex:knows* ?t . ?u ex:name ?l . ?t ex:knows* ?u }"),
+    "path-bnode-kept-with-its-triple": "GENERATE { ?s ex:q ?n } WHERE { ?s ex:knows* ?t . ?t ex:knows _:x . _:x ex:p ?n }",
     "optional-key-bound-or-not": ("GENERATE { ?s ex:q ?x } WHERE { VALUES (?s ?k) { (ex:a 1) (ex:b UNDEF) (ex:c 3) } "
                                   "OPTIONAL { ?x ex:p ?k } }"),
     "iterator-input-unbound": ("GENERATE { ?s ex:q ?v } ITERATOR iter:Split(\"ex:a,,ex:b\", \",\") AS ?x "
@@ -174,3 +180,23 @@ def test_negated_property_sets_with_inverse_members():
         expected = run(PFX + "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
                        f"GENERATE {{ ?s ex:q ?o }} WHERE {{ {reference} }}", False)
         assert native == expected and native
+
+
+def test_closure_joined_before_the_triples_it_connects():
+    """A triple block with a closure: its plain triples split into connected components, each
+    joined after a piece that shares a variable with it, never to the relation with no common
+    variable (a cross product of 20,507 rows by 21,501 triples, 18 GB of DuckDB temporary
+    files, in the translation of an RML gather map on GTFS France, Bastia)."""
+    from sparql_generate import ast as A
+    from sparql_generate.bgp import _join_order
+
+    v = A.Var
+    closure = A.Triple(v("grp"), A.Path("zeroOrMore", (A.IRI("http://ex.org/in"),)), v("top"))
+    plain = A.TriplesBlock([A.Triple(v("top"), A.IRI("http://ex.org/g"), v("cg")),
+                            A.Triple(v("x"), A.IRI("http://ex.org/p"), v("y"))])
+    order = _join_order([plain, closure], {"grp"})
+    assert order[0] is closure
+    assert [t.subject.name for t in order[1].triples] == ["top"]
+    assert [t.subject.name for t in order[2].triples] == ["x"]  # no common variable: last
+    # nothing bound before: the first piece stays first
+    assert _join_order([plain, closure], set())[0].triples[0].subject.name == "top"

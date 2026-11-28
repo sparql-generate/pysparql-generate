@@ -36,12 +36,19 @@ class Engine:
     def __init__(self, documents: Optional[DocumentSet] = None, base: Optional[str] = None,
                  named_queries: Optional[Dict[str, str]] = None, dataset=None,
                  threads: Optional[int] = None, memory_limit: Optional[str] = None,
-                 preserve_order: bool = False, fail_on_missing: bool = False):
+                 preserve_order: bool = False, fail_on_missing: bool = False,
+                 temp_directory: Optional[str] = None, max_temp_size: Optional[str] = None):
         self.con = duckdb.connect()
         if threads:
             self.con.execute(f"SET threads={int(threads)}")
         if memory_limit:
             self.con.execute(f"SET memory_limit={sql_string(memory_limit)}")
+        # where DuckDB spills what does not fit in memory (default: .tmp in the working
+        # directory), and at most how much (default: 90 % of the free space of that disk)
+        if temp_directory:
+            self.con.execute(f"SET temp_directory={sql_string(temp_directory)}")
+        if max_temp_size:
+            self.con.execute(f"SET max_temp_directory_size={sql_string(max_temp_size)}")
         if not preserve_order:
             self.con.execute("SET preserve_insertion_order=false")
         self.con.execute("SET lambda_syntax='DISABLE_SINGLE_ARROW'")

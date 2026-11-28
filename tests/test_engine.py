@@ -233,3 +233,37 @@ def test_csv_column_absent_from_the_header_is_unbound():
     with sg.Execution(q, documents={"http://ex.org/d.csv": csv}) as ex:
         assert sorted(ex.triples()) == [("<http://e/s1>", "<http://ex.org/p>", '"a"'), ("<http://e/s2>", "<http://ex.org/p>", '"b"')]
         assert any("nope" in w for w in ex.warnings)
+
+
+def test_temporary_files_directory_and_cap(tmp_path):
+    """temp_directory and max_temp_size (--temp-dir, --max-temp-size, or the variables
+    SPARQL_GENERATE_TEMP_DIR and SPARQL_GENERATE_MAX_TEMP_SIZE at the command line): where
+    DuckDB spills, and at most how much; over it, an error instead of a full disk."""
+    import duckdb
+
+    tmp = tmp_path / "spill"
+    with sg.Execution("GENERATE { } WHERE { }", temp_directory=str(tmp), max_temp_size="1MB") as ex:
+        con = ex.engine.con
+        assert con.execute("SELECT current_setting('temp_directory')").fetchone()[0] == str(tmp)
+        assert con.execute("SELECT current_setting('max_temp_directory_size')").fetchone()[0] in ("1.0 MB", "1MB", "1000.0 KiB", "976.5 KiB")
+        con.execute("SET memory_limit='20MB'")
+        con.execute("SET threads=1")
+        with pytest.raises(duckdb.Error, match="max_temp_directory_size"):
+            con.execute("SELECT * FROM (SELECT i, repeat('x', 100) AS s FROM range(3000000) t(i)) ORDER BY s, i DESC").fetchall()
+
+
+def test_temporary_files_options_at_the_command_line(tmp_path, monkeypatch):
+    from sparql_generate import cli
+
+    seen = {}
+    orig = sg.Execution.__init__
+
+    def init(self, *a, **k):
+        seen.update(temp_directory=k.get("temp_directory"), max_temp_size=k.get("max_temp_size"))
+        orig(self, *a, **k)
+
+    monkeypatch.setattr(sg.Execution, "__init__", init)
+    (tmp_path / "query.rqg").write_text("GENERATE { <http://e/s> <http://e/p> 1 } WHERE { }")
+    monkeypatch.setenv("SPARQL_GENERATE_MAX_TEMP_SIZE", "2GB")
+    assert cli.main(["-d", str(tmp_path), "-o", str(tmp_path / "out.nt"), "--temp-dir", str(tmp_path / "t")]) == 0
+    assert seen == {"temp_directory": str(tmp_path / "t"), "max_temp_size": "2GB"}

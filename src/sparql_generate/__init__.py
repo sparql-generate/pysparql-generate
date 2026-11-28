@@ -96,6 +96,9 @@ class Execution:
     stream_messages, stream_seconds: the bound of the endless streams of ``iter:WebSocket`` and
         ``iter:MQTTSubscribe`` (read at compile time): at most so many messages, for at most so
         many seconds; without a bound such a query is refused.
+    temp_directory, max_temp_size: where DuckDB writes what does not fit in memory, and at most
+        how much (``"20GB"``); by default ``.tmp`` in the working directory and 90 % of the
+        free space of its disk.
     """
 
     def __init__(self, query: Union[str, ast.Query], *, base: Optional[str] = None, documents: Documents = None,
@@ -104,7 +107,8 @@ class Execution:
                  allow_network: bool = True, threads: Optional[int] = None, memory_limit: Optional[str] = None,
                  debug: bool = False, fail_on_missing: Optional[bool] = None,
                  stream_messages: Optional[int] = None, stream_seconds: Optional[float] = None,
-                 sequential: bool = False):
+                 sequential: bool = False, temp_directory: Optional[str] = None,
+                 max_temp_size: Optional[str] = None):
         if conf is not None:
             if fail_on_missing is None:
                 fail_on_missing = bool(conf.get("failOnMissing", False))
@@ -128,7 +132,8 @@ class Execution:
         else:
             docset = DocumentSet(documents, base_dir=base_dir, base=base, allow_network=allow_network)
         self._engine_args = (docset, dict(base=base, named_queries=named_queries, dataset=dataset, threads=threads,
-                                          memory_limit=memory_limit, fail_on_missing=bool(fail_on_missing)),
+                                          memory_limit=memory_limit, fail_on_missing=bool(fail_on_missing),
+                                          temp_directory=temp_directory, max_temp_size=max_temp_size),
                              debug, stream_messages, stream_seconds)
         self._new_engine()
         self.base_dir = base_dir
