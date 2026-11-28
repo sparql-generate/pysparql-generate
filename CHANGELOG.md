@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 (2026-11-28)
 
 Time on queries with many sub-queries, such as those that rml2sparql-generate writes for large
 mappings (gtfs-feeds translated from RML by rml2sparql-generate 0.5.4, kgc-bench harness: 10
