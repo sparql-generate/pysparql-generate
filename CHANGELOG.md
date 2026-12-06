@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.5 (2026-12-06)
 
 - `fun:JSONPath` and `iter:JSONPath` read a quoted key that holds a dot followed by a dash
   (`$['a.b-c']`, `$["a.b-c"]`) as one key. The rewrite of unquoted keys with a dash for
