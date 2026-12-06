@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `fun:JSONPath` and `iter:JSONPath` read a quoted key that holds a dot followed by a dash
+  (`$['a.b-c']`, `$["a.b-c"]`) as one key. The rewrite of unquoted keys with a dash for
+  jsonpath-ng (`$.a.b-c` to `$.a['b-c']`) applied inside the quotes too, and the path failed
+  to parse: no value. A network name of the catalogue of transport.data.gouv.fr holds a URL
+  (challenge C3 of GTFS France: two dates missing at k 50 and k 100).
+
 ## 0.4.4 (2026-11-28)
 
 - A triple block with an arbitrary-length path (`?g ex:in* ?t . ?t ex:g ?c`) is joined in

@@ -98,12 +98,19 @@ def jsonpath_is_definite(path: str) -> bool:
 def _compile_jsonpath(path: str):
     from jsonpath_ng.ext import parse as jp_parse
 
-    p = path
-    # Jayway accepts unquoted keys with characters jsonpath-ng needs quoted
-    p = re.sub(r"\.([A-Za-z_][\w\-]*[\-][\w\-]*)", lambda m: f"['{m.group(1)}']", p)
+    # Jayway accepts unquoted keys with characters jsonpath-ng needs quoted; only outside the
+    # quoted keys: in $['a.b-c'] the text a.b-c is a key, not a path
+    parts = _QUOTED.split(path)
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"\.([A-Za-z_][\w\-]*[\-][\w\-]*)", lambda m: f"['{m.group(1)}']", parts[i])
+    p = "".join(parts)
     # Jayway filters: [?(@.a=='x')] -> jsonpath-ng ext: [?(@.a=='x')] is accepted; normalise quotes
     p = re.sub(r"==\s*'([^']*)'", lambda m: '== "' + m.group(1) + '"', p)
     return jp_parse(p)
+
+
+# A quoted key of a JSONPath, kept by re.split (odd indexes)
+_QUOTED = re.compile(r"""('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""")
 
 
 class _ParsedCache:

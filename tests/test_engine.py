@@ -53,6 +53,23 @@ def test_json_iterator_and_functions():
                     ("<http://ex.org/s>", "<http://ex.org/b>", '"1"^^<http://www.w3.org/2001/XMLSchema#integer>')]
 
 
+
+def test_jsonpath_quoted_key_with_dot_and_dash():
+    # a quoted key is a key: $['a.b-c'] is not rewritten as a path (a network name of the
+    # catalogue of transport.data.gouv.fr has an URL in it); Jayway reads both quotes
+    from sparql_generate import pyeval as P
+    doc = {"a.b-c": 1, "a": {"b-c": 2}, "x.y-z/w": 3, "May'bus": 4}
+    assert P.jsonpath_first(doc, "$['a.b-c']") == 1
+    assert P.jsonpath_first(doc, '$["a.b-c"]') == 1
+    assert P.jsonpath_first(doc, "$.a.b-c") == 2
+    assert P.jsonpath_first(doc, "$['x.y-z/w']") == 3
+    assert P.jsonpath_first(doc, '$["May\'bus"]') == 4
+    q = PFX + ('GENERATE { ex:s ex:v ?v } ITERATOR iter:JSONListKeys(<http://ex.org/d.json>) AS ?k '
+               'WHERE { BIND(fun:JSONPath(<http://ex.org/d.json>, CONCAT("$[\\"", ?k, "\\"]")) AS ?v) }')
+    rows = sorted(r[2] for r in sg.generate(q, documents={"http://ex.org/d.json": '{"a.b-c": 1, "M\'b": 2}'}))
+    assert rows == ['"1"^^<http://www.w3.org/2001/XMLSchema#integer>', '"2"^^<http://www.w3.org/2001/XMLSchema#integer>']
+
+
 def test_xpath_nested_generate_and_bnode_scoping():
     xml = "<r><a id='1'><b>x</b><b>y</b></a><a id='2'><b>z</b></a></r>"
     q = PFX + '''GENERATE {
